@@ -6,7 +6,7 @@ import { colors, spacing } from '../constants/theme';
 import { datesRepository } from '../db/datesRepository';
 import { tasksRepository } from '../db/tasksRepository';
 import type { ImportantDate, Task } from '../types';
-import { formatDate, nextOccurrence } from '../utils/date';
+import { formatDate, formatDateTime, nextOccurrence } from '../utils/date';
 
 export default function Painel() {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -30,7 +30,7 @@ export default function Painel() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Section title="Tarefas pendentes">
         {pending.length === 0 ? <Empty text="Nada pendente. 🎉" /> : pending.map((t) => (
-          <Text key={t.id} style={styles.item}>• {t.title}</Text>
+          <Text key={t.id} style={styles.item}>• {t.title}{t.dueAt ? ` (${formatDateTime(t.dueAt)})` : ''}</Text>
         ))}
       </Section>
       <Section title="Próximos eventos">

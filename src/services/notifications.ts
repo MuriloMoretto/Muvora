@@ -49,15 +49,26 @@ async function cancel(notificationId: string | null) {
   if (notificationId) await Notifications.cancelScheduledNotificationAsync(notificationId);
 }
 
-/** (Re)agenda o lembrete de uma tarefa. Chamar após criar/editar/concluir/excluir. */
-export async function syncTaskReminder(task: Task): Promise<void> {
+export type ReminderResult = 'scheduled' | 'none' | 'past' | 'no-permission';
+
+/**
+ * (Re)agenda o lembrete de uma tarefa. Chamar após criar/editar/concluir/excluir.
+ * Retorna o que aconteceu, para a tela poder avisar o usuário.
+ */
+export async function syncTaskReminder(task: Task): Promise<ReminderResult> {
   await cancel(task.notificationId);
-  let newId: string | null = null;
-  if (!task.done && task.dueAt && (await ensurePermission())) {
-    const when = new Date(new Date(task.dueAt).getTime() - task.remindMinutesBefore * 60_000);
-    newId = await schedule('Tarefa pendente', task.title, when);
+  if (task.done || !task.dueAt) {
+    await tasksRepository.setNotificationId(task.id, null);
+    return 'none';
   }
+  if (!(await ensurePermission())) {
+    await tasksRepository.setNotificationId(task.id, null);
+    return 'no-permission';
+  }
+  const when = new Date(new Date(task.dueAt).getTime() - task.remindMinutesBefore * 60_000);
+  const newId = await schedule('Tarefa pendente', task.title, when);
   await tasksRepository.setNotificationId(task.id, newId);
+  return newId ? 'scheduled' : 'past';
 }
 
 /** (Re)agenda o lembrete de uma data importante (próxima ocorrência, às 9h). */
