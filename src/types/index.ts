@@ -18,6 +18,8 @@ export interface Task {
   title: string;
   description: string | null;
   category: Category;
+  /** Texto livre quando a categoria é "outros". */
+  categoryOther: string | null;
   /** Prazo em ISO 8601 (data e hora) ou null. */
   dueAt: string | null;
   done: boolean;

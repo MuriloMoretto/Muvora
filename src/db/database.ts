@@ -15,7 +15,7 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
   return dbPromise;
 }
 
-const LATEST_VERSION = 1;
+const LATEST_VERSION = 2;
 
 async function migrate(db: SQLite.SQLiteDatabase) {
   await db.execAsync('PRAGMA journal_mode = WAL;');
@@ -46,6 +46,9 @@ async function migrate(db: SQLite.SQLiteDatabase) {
         notification_id TEXT
       );
     `);
+  }
+  if (current < 2) {
+    await db.execAsync('ALTER TABLE tasks ADD COLUMN category_other TEXT;');
   }
   await db.execAsync(`PRAGMA user_version = ${LATEST_VERSION};`);
 }

@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Empty, Section } from '../components/Section';
 import { colors, spacing } from '../constants/theme';
 import { datesRepository } from '../db/datesRepository';
 import { tasksRepository } from '../db/tasksRepository';
+import { runNotificationTest } from '../services/notifications';
 import type { ImportantDate, Task } from '../types';
 import { formatDate, formatDateTime, nextOccurrence } from '../utils/date';
 
@@ -38,6 +39,12 @@ export default function Painel() {
           <Text key={d.id} style={styles.item}>• {formatDate(next)} — {d.title}</Text>
         ))}
       </Section>
+      <Pressable
+        style={styles.testButton}
+        onPress={async () => Alert.alert('Teste de notificação', await runNotificationTest())}
+      >
+        <Text style={styles.testText}>🔔 Testar notificação (10 s)</Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -46,4 +53,9 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.md },
   item: { color: colors.text, paddingVertical: 2 },
+  testButton: {
+    marginTop: spacing.md, paddingVertical: 12, borderRadius: 10,
+    borderWidth: 1, borderColor: colors.primary, alignItems: 'center',
+  },
+  testText: { color: colors.primary, fontWeight: '600' },
 });

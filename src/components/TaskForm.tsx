@@ -23,6 +23,7 @@ export function TaskForm({ visible, task, onSave, onDelete, onClose }: Props) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<Category>('pessoal');
+  const [categoryOther, setCategoryOther] = useState('');
   const [due, setDue] = useState<Date | null>(null);
   const [remind, setRemind] = useState(30);
   const [showIosPicker, setShowIosPicker] = useState(false);
@@ -33,6 +34,7 @@ export function TaskForm({ visible, task, onSave, onDelete, onClose }: Props) {
     setTitle(task?.title ?? '');
     setDescription(task?.description ?? '');
     setCategory(task?.category ?? 'pessoal');
+    setCategoryOther(task?.categoryOther ?? '');
     setDue(task?.dueAt ? new Date(task.dueAt) : null);
     setRemind(task?.remindMinutesBefore ?? 30);
     setShowIosPicker(false);
@@ -72,6 +74,7 @@ export function TaskForm({ visible, task, onSave, onDelete, onClose }: Props) {
       title: trimmed,
       description: description.trim() || null,
       category,
+      categoryOther: category === 'outros' ? categoryOther.trim() || null : null,
       dueAt: due ? due.toISOString() : null,
       remindMinutesBefore: remind,
     });
@@ -127,6 +130,16 @@ export function TaskForm({ visible, task, onSave, onDelete, onClose }: Props) {
               <Chip key={c.value} label={c.label} active={category === c.value} onPress={() => setCategory(c.value)} />
             ))}
           </View>
+          {category === 'outros' && (
+            <TextInput
+              style={[styles.input, styles.otherInput]}
+              value={categoryOther}
+              onChangeText={setCategoryOther}
+              placeholder="Especifique a categoria (ex.: Mercado, Estudos)"
+              placeholderTextColor={colors.muted}
+              maxLength={40}
+            />
+          )}
 
           <Text style={styles.label}>Prazo</Text>
           <View style={styles.row}>
@@ -194,6 +207,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md, paddingVertical: 10, fontSize: 16, color: colors.text,
   },
   multiline: { minHeight: 80, textAlignVertical: 'top' },
+  otherInput: { marginTop: spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: {
     paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999,

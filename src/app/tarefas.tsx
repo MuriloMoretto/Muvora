@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Empty } from '../components/Section';
 import { TaskForm } from '../components/TaskForm';
@@ -10,12 +10,18 @@ import { cancelReminder, syncTaskReminder, type ReminderResult } from '../servic
 import type { NewTask, Task } from '../types';
 import { formatDateTime } from '../utils/date';
 
-const categoryLabel = (c: Task['category']) => CATEGORIES.find((x) => x.value === c)?.label ?? c;
+const NOTICE_MS = 6000;
+
+const categoryLabel = (t: Task) =>
+  t.category === 'outros' && t.categoryOther
+    ? t.categoryOther
+    : CATEGORIES.find((x) => x.value === t.category)?.label ?? t.category;
 
 export default function Tarefas() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Task | null>(null);
+  const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
 
   const load = useCallback(async () => setTasks(await tasksRepository.list()), []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -23,12 +29,19 @@ export default function Tarefas() {
   function openNew() { setEditing(null); setFormOpen(true); }
   function openEdit(t: Task) { setEditing(t); setFormOpen(true); }
 
-  function warn(result: ReminderResult) {
-    if (result === 'no-permission') {
-      Alert.alert('Lembrete não agendado', 'A permissão de notificações foi negada. Ative nas configurações do celular para receber lembretes.');
-    } else if (result === 'past') {
-      Alert.alert('Lembrete não agendado', 'O horário do lembrete já passou. A tarefa foi salva sem notificação.');
+  function showNotice(result: ReminderResult) {
+    let n: { text: string; ok: boolean } | null = null;
+    if (result.status === 'scheduled') {
+      n = { ok: true, text: `🔔 Lembrete agendado para ${formatDateTime(result.when.toISOString())}` };
+    } else if (result.status === 'no-permission') {
+      n = { ok: false, text: 'Lembrete não agendado: permissão de notificações negada. Ative nas configurações do celular.' };
+    } else if (result.status === 'past') {
+      n = { ok: false, text: 'Lembrete não agendado: o horário do lembrete já passou. Escolha um prazo mais distante ou uma antecedência menor.' };
+    } else if (result.status === 'error') {
+      n = { ok: false, text: `Erro ao agendar o lembrete: ${result.message ?? 'desconhecido'}` };
     }
+    setNotice(n);
+    if (n) setTimeout(() => setNotice(null), NOTICE_MS);
   }
 
   async function handleSave(data: NewTask) {
@@ -41,7 +54,7 @@ export default function Tarefas() {
     }
     const saved = await tasksRepository.get(id);
     setFormOpen(false);
-    if (saved) warn(await syncTaskReminder(saved));
+    if (saved) showNotice(await syncTaskReminder(saved));
     await load();
   }
 
@@ -61,6 +74,11 @@ export default function Tarefas() {
 
   return (
     <View style={styles.container}>
+      {notice && (
+        <View style={[styles.notice, notice.ok ? styles.noticeOk : styles.noticeWarn]}>
+          <Text style={styles.noticeText}>{notice.text}</Text>
+        </View>
+      )}
       <FlatList
         data={tasks}
         keyExtractor={(t) => String(t.id)}
@@ -76,7 +94,7 @@ export default function Tarefas() {
               <View style={styles.cardText}>
                 <Text style={[styles.title, item.done && styles.titleDone]}>{item.title}</Text>
                 <Text style={[styles.meta, overdue && styles.overdue]}>
-                  {categoryLabel(item.category)}
+                  {categoryLabel(item)}
                   {item.dueAt ? ` · ${formatDateTime(item.dueAt)}` : ''}
                   {overdue ? ' · atrasada' : ''}
                 </Text>
@@ -119,6 +137,10 @@ const styles = StyleSheet.create({
   titleDone: { textDecorationLine: 'line-through', color: colors.muted },
   meta: { fontSize: 13, color: colors.muted, marginTop: 2 },
   overdue: { color: colors.danger },
+  notice: { marginHorizontal: spacing.md, marginTop: spacing.md, padding: spacing.md, borderRadius: 10 },
+  noticeOk: { backgroundColor: '#DCFCE7' },
+  noticeWarn: { backgroundColor: '#FEE2E2' },
+  noticeText: { color: colors.text, fontSize: 14 },
   fab: {
     position: 'absolute', right: spacing.lg, bottom: spacing.lg, width: 56, height: 56, borderRadius: 28,
     backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', elevation: 4,

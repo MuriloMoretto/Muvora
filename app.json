@@ -2,7 +2,7 @@
   "expo": {
     "name": "Muvora",
     "slug": "muvora",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -18,7 +18,10 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.muvora.app"
+      "package": "com.muvora.app",
+      "permissions": [
+        "SCHEDULE_EXACT_ALARM"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -26,12 +29,21 @@
     "plugins": [
       "expo-sqlite",
       "expo-router",
-      "expo-notifications",
-      "@react-native-community/datetimepicker"
+      "expo-notifications"
     ],
     "scheme": "muvora",
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "3ce29731-7536-4155-a41a-904b10dae922"
+      }
     }
   }
 }

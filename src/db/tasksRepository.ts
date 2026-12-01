@@ -3,12 +3,12 @@ import type { NewTask, Task } from '../types';
 
 type Row = {
   id: number; title: string; description: string | null; category: Task['category'];
-  due_at: string | null; done: number; remind_minutes_before: number; notification_id: string | null;
+  category_other: string | null; due_at: string | null; done: number; remind_minutes_before: number; notification_id: string | null;
 };
 
 const toTask = (r: Row): Task => ({
   id: r.id, title: r.title, description: r.description, category: r.category,
-  dueAt: r.due_at, done: r.done === 1, remindMinutesBefore: r.remind_minutes_before,
+  categoryOther: r.category_other, dueAt: r.due_at, done: r.done === 1, remindMinutesBefore: r.remind_minutes_before,
   notificationId: r.notification_id,
 });
 
@@ -30,9 +30,9 @@ export const tasksRepository = {
   async create(t: NewTask): Promise<number> {
     const db = await getDb();
     const res = await db.runAsync(
-      `INSERT INTO tasks (title, description, category, due_at, remind_minutes_before)
-       VALUES (?, ?, ?, ?, ?)`,
-      t.title, t.description, t.category, t.dueAt, t.remindMinutesBefore,
+      `INSERT INTO tasks (title, description, category, category_other, due_at, remind_minutes_before)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      t.title, t.description, t.category, t.categoryOther, t.dueAt, t.remindMinutesBefore,
     );
     return res.lastInsertRowId;
   },
@@ -43,9 +43,9 @@ export const tasksRepository = {
     if (!current) return;
     const m = { ...current, ...t };
     await db.runAsync(
-      `UPDATE tasks SET title=?, description=?, category=?, due_at=?, done=?, remind_minutes_before=?
+      `UPDATE tasks SET title=?, description=?, category=?, category_other=?, due_at=?, done=?, remind_minutes_before=?
        WHERE id=?`,
-      m.title, m.description, m.category, m.dueAt, m.done ? 1 : 0, m.remindMinutesBefore, id,
+      m.title, m.description, m.category, m.categoryOther, m.dueAt, m.done ? 1 : 0, m.remindMinutesBefore, id,
     );
   },
 
