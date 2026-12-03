@@ -3,6 +3,7 @@
   "build": {
     "preview": {
       "distribution": "internal",
+      "env": { "MUVORA_SLIM": "1" },
       "android": { "buildType": "apk" }
     }
   }

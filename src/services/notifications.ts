@@ -1,4 +1,5 @@
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
+import Storage from 'expo-sqlite/kv-store';
 import * as Notifications from 'expo-notifications';
 import { datesRepository } from '../db/datesRepository';
 import { tasksRepository } from '../db/tasksRepository';
@@ -70,6 +71,39 @@ export async function ensurePermission(): Promise<boolean> {
   return asked.granted;
 }
 
+const EXACT_ALARM_ASKED_KEY = 'exactAlarmAsked';
+
+/**
+ * No Android 14+ o app nasce sem permissão de "Alarmes e lembretes", e sem ela
+ * o lembrete pode chegar atrasado. Pergunta uma única vez (o "já perguntei"
+ * fica salvo no aparelho) e abre a tela certa das configurações.
+ */
+async function askExactAlarmOnce(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  try {
+    const status = await Notifications.getExactAlarmPermissionsAsync();
+    if (status.granted) return;
+    if ((await Storage.getItem(EXACT_ALARM_ASKED_KEY)) === '1') return;
+    await Storage.setItem(EXACT_ALARM_ASKED_KEY, '1');
+
+    const openSettings = await new Promise<boolean>((resolve) => {
+      Alert.alert(
+        'Lembretes no horário certo',
+        'Para o lembrete chegar exatamente na hora marcada, permita "Alarmes e lembretes" ao Muvora nas configurações.\n\n' +
+          'Dica: em Apps > Muvora > Bateria, escolha "Sem restrições" para o celular não segurar os avisos.',
+        [
+          { text: 'Agora não', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Abrir configurações', onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      );
+    });
+    if (openSettings) await Notifications.requestExactAlarmPermissionsAsync();
+  } catch {
+    // No Expo Go (sem a permissão declarada) isto falha: ignorar, o lembrete segue aproximado.
+  }
+}
+
 async function schedule(title: string, body: string, when: Date): Promise<string | null> {
   if (when.getTime() <= Date.now()) return null;
   return Notifications.scheduleNotificationAsync({
@@ -105,6 +139,7 @@ export async function syncTaskReminder(task: Task): Promise<ReminderResult> {
       await tasksRepository.setNotificationId(task.id, null);
       return { status: 'no-permission' };
     }
+    await askExactAlarmOnce();
     const when = new Date(new Date(task.dueAt).getTime() - task.remindMinutesBefore * 60_000);
     const newId = await schedule('Tarefa pendente', task.title, when);
     await tasksRepository.setNotificationId(task.id, newId);
