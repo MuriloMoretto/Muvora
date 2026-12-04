@@ -2,12 +2,14 @@ import { useEffect } from 'react';
 import { Tabs } from 'expo-router';
 import { colors } from '../constants/theme';
 import { getDb } from '../db/database';
-import { setupNotifications } from '../services/notifications';
+import { refreshDateReminders, setupNotifications } from '../services/notifications';
 
 export default function RootLayout() {
   useEffect(() => {
     getDb();
     setupNotifications();
+    // Leva o lembrete de datas com repetição anual para a próxima ocorrência.
+    refreshDateReminders().catch(() => {});
   }, []);
 
   return (

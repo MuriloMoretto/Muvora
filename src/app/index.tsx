@@ -7,7 +7,7 @@ import { datesRepository } from '../db/datesRepository';
 import { tasksRepository } from '../db/tasksRepository';
 import { runNotificationTest } from '../services/notifications';
 import type { ImportantDate, Task } from '../types';
-import { formatDate, formatDateTime, nextOccurrence } from '../utils/date';
+import { daysLabel, daysUntil, formatDate, formatDateTime, nextOccurrence } from '../utils/date';
 
 export default function Painel() {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -36,7 +36,7 @@ export default function Painel() {
       </Section>
       <Section title="Próximos eventos">
         {upcoming.length === 0 ? <Empty text="Nenhum evento cadastrado." /> : upcoming.map(({ d, next }) => (
-          <Text key={d.id} style={styles.item}>• {formatDate(next)} — {d.title}</Text>
+          <Text key={d.id} style={styles.item}>• {formatDate(next)} — {d.title} ({daysLabel(daysUntil(next)).toLowerCase()})</Text>
         ))}
       </Section>
       <Pressable

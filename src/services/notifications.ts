@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { datesRepository } from '../db/datesRepository';
 import { tasksRepository } from '../db/tasksRepository';
 import type { ImportantDate, Task } from '../types';
-import { nextOccurrence } from '../utils/date';
+import { nextReminderTime } from '../utils/date';
 
 const CHANNEL_ID = 'muvora-lembretes';
 
@@ -149,18 +149,56 @@ export async function syncTaskReminder(task: Task): Promise<ReminderResult> {
   }
 }
 
-/** (Re)agenda o lembrete de uma data importante (próxima ocorrência, às 9h). */
-export async function syncDateReminder(item: ImportantDate): Promise<void> {
-  await cancel(item.notificationId);
-  let newId: string | null = null;
-  const next = nextOccurrence(item.date, item.repeatsYearly);
-  if (next && (await ensurePermission())) {
-    const when = new Date(next);
-    when.setDate(when.getDate() - item.remindDaysBefore);
-    when.setHours(9, 0, 0, 0);
-    newId = await schedule('Data importante', item.title, when);
+/**
+ * (Re)agenda o lembrete de uma data importante (às 9h, com a antecedência escolhida).
+ * Em datas com repetição anual agenda a próxima ocorrência futura.
+ * `interactive: false` não abre pedidos de permissão (usado ao abrir o app).
+ */
+export async function syncDateReminder(
+  item: ImportantDate,
+  { interactive = true }: { interactive?: boolean } = {},
+): Promise<ReminderResult> {
+  try {
+    await cancel(item.notificationId);
+    if (item.remindDaysBefore < 0) {
+      await datesRepository.setNotificationId(item.id, null);
+      return { status: 'none' };
+    }
+    const when = nextReminderTime(item.date, item.repeatsYearly, item.remindDaysBefore);
+    if (!when) {
+      await datesRepository.setNotificationId(item.id, null);
+      return { status: 'past' };
+    }
+    if (interactive) {
+      if (!(await ensurePermission())) {
+        await datesRepository.setNotificationId(item.id, null);
+        return { status: 'no-permission' };
+      }
+      await askExactAlarmOnce();
+    } else {
+      await setupNotifications();
+      if (!(await Notifications.getPermissionsAsync()).granted) {
+        await datesRepository.setNotificationId(item.id, null);
+        return { status: 'no-permission' };
+      }
+    }
+    const newId = await schedule('Data importante', item.title, when);
+    await datesRepository.setNotificationId(item.id, newId);
+    return newId ? { status: 'scheduled', when } : { status: 'past' };
+  } catch (e) {
+    return { status: 'error', message: e instanceof Error ? e.message : String(e) };
   }
-  await datesRepository.setNotificationId(item.id, newId);
+}
+
+/**
+ * Reagenda os lembretes de todas as datas, sem pedir permissões. Chamar ao abrir o app:
+ * é o que leva o lembrete de uma data com repetição anual para o ano seguinte.
+ */
+export async function refreshDateReminders(): Promise<void> {
+  const dates = await datesRepository.list();
+  for (const d of dates) {
+    await syncDateReminder(d, { interactive: false });
+  }
 }
 
 export async function cancelReminder(notificationId: string | null) {

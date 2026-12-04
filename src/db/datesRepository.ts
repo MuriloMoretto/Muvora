@@ -3,11 +3,11 @@ import type { ImportantDate, NewImportantDate } from '../types';
 
 type Row = {
   id: number; title: string; date: string; category: ImportantDate['category'];
-  notes: string | null; repeats_yearly: number; remind_days_before: number; notification_id: string | null;
+  category_other: string | null; notes: string | null; repeats_yearly: number; remind_days_before: number; notification_id: string | null;
 };
 
 const toDate = (r: Row): ImportantDate => ({
-  id: r.id, title: r.title, date: r.date, category: r.category, notes: r.notes,
+  id: r.id, title: r.title, date: r.date, category: r.category, categoryOther: r.category_other, notes: r.notes,
   repeatsYearly: r.repeats_yearly === 1, remindDaysBefore: r.remind_days_before,
   notificationId: r.notification_id,
 });
@@ -28,9 +28,9 @@ export const datesRepository = {
   async create(d: NewImportantDate): Promise<number> {
     const db = await getDb();
     const res = await db.runAsync(
-      `INSERT INTO important_dates (title, date, category, notes, repeats_yearly, remind_days_before)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      d.title, d.date, d.category, d.notes, d.repeatsYearly ? 1 : 0, d.remindDaysBefore,
+      `INSERT INTO important_dates (title, date, category, category_other, notes, repeats_yearly, remind_days_before)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      d.title, d.date, d.category, d.categoryOther, d.notes, d.repeatsYearly ? 1 : 0, d.remindDaysBefore,
     );
     return res.lastInsertRowId;
   },
@@ -41,9 +41,9 @@ export const datesRepository = {
     if (!current) return;
     const m = { ...current, ...d };
     await db.runAsync(
-      `UPDATE important_dates SET title=?, date=?, category=?, notes=?, repeats_yearly=?, remind_days_before=?
+      `UPDATE important_dates SET title=?, date=?, category=?, category_other=?, notes=?, repeats_yearly=?, remind_days_before=?
        WHERE id=?`,
-      m.title, m.date, m.category, m.notes, m.repeatsYearly ? 1 : 0, m.remindDaysBefore, id,
+      m.title, m.date, m.category, m.categoryOther, m.notes, m.repeatsYearly ? 1 : 0, m.remindDaysBefore, id,
     );
   },
 

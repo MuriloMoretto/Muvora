@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { CATEGORIES } from '../constants/categories';
+import { Chip } from './Chip';
 import { REMINDER_OPTIONS } from '../constants/reminders';
 import { colors, spacing } from '../constants/theme';
 import type { Category, NewTask, Task } from '../types';
@@ -182,14 +183,6 @@ export function TaskForm({ visible, task, onSave, onDelete, onClose }: Props) {
   );
 }
 
-function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={[styles.chip, active && styles.chipActive]}>
-      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.background },
   header: {
@@ -209,13 +202,6 @@ const styles = StyleSheet.create({
   multiline: { minHeight: 80, textAlignVertical: 'top' },
   otherInput: { marginTop: spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: {
-    paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999,
-    borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
-  },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { color: colors.text, fontSize: 14 },
-  chipTextActive: { color: '#FFFFFF', fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   dueButton: {
     flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,

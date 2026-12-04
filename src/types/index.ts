@@ -6,9 +6,11 @@ export interface ImportantDate {
   /** Data de referência no formato ISO (YYYY-MM-DD). */
   date: string;
   category: Category;
+  /** Texto livre quando a categoria é "outros". */
+  categoryOther: string | null;
   notes: string | null;
   repeatsYearly: boolean;
-  /** Antecedência do lembrete, em dias. */
+  /** Antecedência do lembrete, em dias (-1 = sem lembrete). */
   remindDaysBefore: number;
   notificationId: string | null;
 }
