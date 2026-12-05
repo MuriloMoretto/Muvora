@@ -5,6 +5,8 @@ import { datesRepository } from '../db/datesRepository';
 import { tasksRepository } from '../db/tasksRepository';
 import type { ImportantDate, Task } from '../types';
 import { nextReminderTime } from '../utils/date';
+import { getReminderHealth, requestBatteryExemption, requestExactAlarm } from './reminderHealth';
+import { getGuaranteedDelivery } from './settings';
 
 const CHANNEL_ID = 'muvora-lembretes';
 
@@ -72,36 +74,73 @@ export async function ensurePermission(): Promise<boolean> {
 }
 
 const EXACT_ALARM_ASKED_KEY = 'exactAlarmAsked';
+const BATTERY_ASKED_KEY = 'batteryAsked';
+
+function confirm(title: string, message: string, okText: string): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    Alert.alert(
+      title,
+      message,
+      [
+        { text: 'Agora não', style: 'cancel', onPress: () => resolve(false) },
+        { text: okText, onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+}
 
 /**
- * No Android 14+ o app nasce sem permissão de "Alarmes e lembretes", e sem ela
- * o lembrete pode chegar atrasado. Pergunta uma única vez (o "já perguntei"
- * fica salvo no aparelho) e abre a tela certa das configurações.
+ * No Android o lembrete só chega na hora certa com duas liberações do usuário:
+ * "Alarmes e lembretes" e a bateria sem restrição. Cada uma é pedida uma única vez,
+ * quando o primeiro lembrete é agendado. Depois disso, o Painel mostra o estado e
+ * permite corrigir quando quiser.
  */
-async function askExactAlarmOnce(): Promise<void> {
+async function askSetupOnce(): Promise<void> {
   if (Platform.OS !== 'android') return;
   try {
-    const status = await Notifications.getExactAlarmPermissionsAsync();
-    if (status.granted) return;
-    if ((await Storage.getItem(EXACT_ALARM_ASKED_KEY)) === '1') return;
-    await Storage.setItem(EXACT_ALARM_ASKED_KEY, '1');
+    const health = await getReminderHealth();
 
-    const openSettings = await new Promise<boolean>((resolve) => {
-      Alert.alert(
+    if (health.exactAlarm === false && (await Storage.getItem(EXACT_ALARM_ASKED_KEY)) !== '1') {
+      await Storage.setItem(EXACT_ALARM_ASKED_KEY, '1');
+      const ok = await confirm(
         'Lembretes no horário certo',
-        'Para o lembrete chegar exatamente na hora marcada, permita "Alarmes e lembretes" ao Muvora nas configurações.\n\n' +
-          'Dica: em Apps > Muvora > Bateria, escolha "Sem restrições" para o celular não segurar os avisos.',
-        [
-          { text: 'Agora não', style: 'cancel', onPress: () => resolve(false) },
-          { text: 'Abrir configurações', onPress: () => resolve(true) },
-        ],
-        { cancelable: true, onDismiss: () => resolve(false) },
+        'Para o lembrete chegar exatamente na hora marcada, permita "Alarmes e lembretes" ao Muvora.',
+        'Permitir',
       );
-    });
-    if (openSettings) await Notifications.requestExactAlarmPermissionsAsync();
+      if (ok) await requestExactAlarm();
+    }
+
+    if (health.batteryOptimized === true && (await Storage.getItem(BATTERY_ASKED_KEY)) !== '1') {
+      await Storage.setItem(BATTERY_ASKED_KEY, '1');
+      const ok = await confirm(
+        'Evite lembretes perdidos',
+        'O modo de bateria do celular pode atrasar ou impedir os lembretes do Muvora, principalmente depois de reiniciar o aparelho.\n\n' +
+          'Na próxima tela, escolha "Permitir" para o Muvora funcionar sem restrição de bateria.',
+        'Continuar',
+      );
+      if (ok) await requestBatteryExemption();
+    }
   } catch {
-    // No Expo Go (sem a permissão declarada) isto falha: ignorar, o lembrete segue aproximado.
+    // No Expo Go algumas verificações não existem: ignorar, o lembrete segue normalmente.
   }
+}
+
+/** Confere a permissão de notificações. Com `interactive`, pede o que faltar; sem, só verifica. */
+async function permissionOk(interactive: boolean): Promise<boolean> {
+  if (interactive) {
+    if (!(await ensurePermission())) return false;
+    await askSetupOnce();
+    return true;
+  }
+  await setupNotifications();
+  return (await Notifications.getPermissionsAsync()).granted;
+}
+
+/** Entrega do lembrete: `alarmClock` (entrega garantida) quando ligada nas configurações. */
+async function deliveryOption(): Promise<{ delivery?: 'alarmClock' }> {
+  if (Platform.OS !== 'android') return {};
+  return (await getGuaranteedDelivery()) ? { delivery: 'alarmClock' } : {};
 }
 
 async function schedule(title: string, body: string, when: Date): Promise<string | null> {
@@ -112,6 +151,7 @@ async function schedule(title: string, body: string, when: Date): Promise<string
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date: when,
       channelId: channelIdOrUndefined(),
+      ...(await deliveryOption()),
     },
   });
 }
@@ -127,19 +167,22 @@ export type ReminderResult =
 /**
  * (Re)agenda o lembrete de uma tarefa. Chamar após criar/editar/concluir/excluir.
  * Retorna o que aconteceu, para a tela poder avisar o usuário.
+ * `interactive: false` não abre pedidos de permissão (usado ao abrir o app).
  */
-export async function syncTaskReminder(task: Task): Promise<ReminderResult> {
+export async function syncTaskReminder(
+  task: Task,
+  { interactive = true }: { interactive?: boolean } = {},
+): Promise<ReminderResult> {
   try {
     await cancel(task.notificationId);
     if (task.done || !task.dueAt) {
       await tasksRepository.setNotificationId(task.id, null);
       return { status: 'none' };
     }
-    if (!(await ensurePermission())) {
+    if (!(await permissionOk(interactive))) {
       await tasksRepository.setNotificationId(task.id, null);
       return { status: 'no-permission' };
     }
-    await askExactAlarmOnce();
     const when = new Date(new Date(task.dueAt).getTime() - task.remindMinutesBefore * 60_000);
     const newId = await schedule('Tarefa pendente', task.title, when);
     await tasksRepository.setNotificationId(task.id, newId);
@@ -169,18 +212,9 @@ export async function syncDateReminder(
       await datesRepository.setNotificationId(item.id, null);
       return { status: 'past' };
     }
-    if (interactive) {
-      if (!(await ensurePermission())) {
-        await datesRepository.setNotificationId(item.id, null);
-        return { status: 'no-permission' };
-      }
-      await askExactAlarmOnce();
-    } else {
-      await setupNotifications();
-      if (!(await Notifications.getPermissionsAsync()).granted) {
-        await datesRepository.setNotificationId(item.id, null);
-        return { status: 'no-permission' };
-      }
+    if (!(await permissionOk(interactive))) {
+      await datesRepository.setNotificationId(item.id, null);
+      return { status: 'no-permission' };
     }
     const newId = await schedule('Data importante', item.title, when);
     await datesRepository.setNotificationId(item.id, newId);
@@ -201,47 +235,63 @@ export async function refreshDateReminders(): Promise<void> {
   }
 }
 
+/** Reagenda as tarefas pendentes com prazo, sem pedir permissões. */
+export async function refreshTaskReminders(): Promise<void> {
+  const tasks = await tasksRepository.list();
+  for (const task of tasks) {
+    if (!task.done && task.dueAt) await syncTaskReminder(task, { interactive: false });
+  }
+}
+
+/**
+ * Reagenda todos os lembretes (tarefas e datas). Chamar ao abrir o app e quando ele volta
+ * ao primeiro plano: recupera alarmes perdidos (por exemplo, depois de "Forçar parada")
+ * e leva os lembretes de datas anuais para o ano seguinte.
+ */
+export async function refreshAllReminders(): Promise<void> {
+  await refreshTaskReminders();
+  await refreshDateReminders();
+}
+
 export async function cancelReminder(notificationId: string | null) {
   await cancel(notificationId);
 }
 
 /**
- * Agenda uma notificação de teste para daqui a 10 segundos e devolve um
- * resumo do estado do sistema de notificações (para diagnóstico).
+ * Agenda uma notificação de teste para daqui a 10 segundos, do mesmo jeito que os
+ * lembretes reais, e devolve um resumo do estado do sistema (para diagnóstico).
  */
 export async function runNotificationTest(): Promise<string> {
   const lines: string[] = [];
   try {
     const granted = await ensurePermission();
+    const health = await getReminderHealth();
+    const guaranteed = Platform.OS === 'android' && (await getGuaranteedDelivery());
     lines.push(
-      `Canal de notificações: ${
-        channelStatus === 'ok' ? 'criado' : channelStatus === 'ok-minimo' ? 'criado (modo simples)' : `FALHOU (${channelError ?? '?'}); usando canal padrão`
+      `Canal: ${
+        channelStatus === 'ok' ? 'criado' : channelStatus === 'ok-minimo' ? 'criado (modo simples)' : `FALHOU (${channelError ?? '?'}); canal padrão`
       }`,
     );
-    lines.push(`Permissão de notificações: ${granted ? 'concedida' : 'NEGADA'}`);
-
+    lines.push(`Notificações: ${granted ? 'permitidas' : 'NEGADAS'}`);
     if (Platform.OS === 'android') {
-      try {
-        const exact = await Notifications.getExactAlarmPermissionsAsync();
-        lines.push(`Alarme exato: ${exact.granted ? 'concedido' : 'não concedido (horário aproximado)'}`);
-      } catch {
-        lines.push('Alarme exato: não foi possível verificar');
-      }
+      lines.push(`Alarmes e lembretes: ${health.exactAlarm === null ? 'não verificado' : health.exactAlarm ? 'permitido' : 'NÃO permitido'}`);
+      lines.push(`Bateria: ${health.batteryOptimized === null ? 'não verificada' : health.batteryOptimized ? 'OTIMIZADA (pode atrasar)' : 'sem restrição'}`);
+      lines.push(`Entrega garantida: ${guaranteed ? 'ligada' : 'desligada'}`);
     }
-
     if (!granted) return lines.join('\n');
 
     await Notifications.scheduleNotificationAsync({
       content: { title: 'Teste do Muvora', body: 'Se você está lendo isto, as notificações funcionam.' },
       trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-        seconds: 10,
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: new Date(Date.now() + 10_000),
         channelId: channelIdOrUndefined(),
+        ...(await deliveryOption()),
       },
     });
     const pending = await Notifications.getAllScheduledNotificationsAsync();
     lines.push(`Lembretes agendados agora: ${pending.length}`);
-    lines.push('Teste agendado para 10 segundos. Minimize o app e aguarde.');
+    lines.push('\nTeste agendado para 10 segundos. Minimize o app e aguarde.');
   } catch (e) {
     lines.push(`Erro: ${e instanceof Error ? e.message : String(e)}`);
   }

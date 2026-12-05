@@ -1,15 +1,22 @@
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { Tabs } from 'expo-router';
 import { colors } from '../constants/theme';
 import { getDb } from '../db/database';
-import { refreshDateReminders, setupNotifications } from '../services/notifications';
+import { refreshAllReminders, setupNotifications } from '../services/notifications';
 
 export default function RootLayout() {
   useEffect(() => {
     getDb();
     setupNotifications();
-    // Leva o lembrete de datas com repetição anual para a próxima ocorrência.
-    refreshDateReminders().catch(() => {});
+    // Reagenda tudo ao abrir e sempre que o app volta ao primeiro plano:
+    // recupera alarmes perdidos e leva datas anuais para a próxima ocorrência.
+    const run = () => refreshAllReminders().catch(() => {});
+    run();
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') run();
+    });
+    return () => sub.remove();
   }, []);
 
   return (
