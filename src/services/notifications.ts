@@ -160,6 +160,18 @@ async function cancel(notificationId: string | null) {
   if (notificationId) await Notifications.cancelScheduledNotificationAsync(notificationId);
 }
 
+/**
+ * Fila: só uma operação de agendamento por vez. Sem ela, o reagendamento automático ao abrir
+ * o app podia correr junto com uma edição e deixar para trás o lembrete antigo (que depois
+ * disparava com o horário que já tinha sido mudado).
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => {});
+  return run;
+}
+
 export type ReminderResult =
   | { status: 'scheduled'; when: Date }
   | { status: 'none' | 'past' | 'no-permission' | 'error'; message?: string };
@@ -169,11 +181,18 @@ export type ReminderResult =
  * Retorna o que aconteceu, para a tela poder avisar o usuário.
  * `interactive: false` não abre pedidos de permissão (usado ao abrir o app).
  */
-export async function syncTaskReminder(
+export function syncTaskReminder(
   task: Task,
-  { interactive = true }: { interactive?: boolean } = {},
+  options: { interactive?: boolean } = {},
 ): Promise<ReminderResult> {
+  return serial(() => syncTask(task.id, options.interactive ?? true));
+}
+
+async function syncTask(id: number, interactive: boolean): Promise<ReminderResult> {
   try {
+    // Sempre relê do banco: o id do lembrete antigo pode ter mudado desde que a tela leu a tarefa.
+    const task = await tasksRepository.get(id);
+    if (!task) return { status: 'none' };
     await cancel(task.notificationId);
     if (task.done || !task.dueAt) {
       await tasksRepository.setNotificationId(task.id, null);
@@ -197,11 +216,17 @@ export async function syncTaskReminder(
  * Em datas com repetição anual agenda a próxima ocorrência futura.
  * `interactive: false` não abre pedidos de permissão (usado ao abrir o app).
  */
-export async function syncDateReminder(
+export function syncDateReminder(
   item: ImportantDate,
-  { interactive = true }: { interactive?: boolean } = {},
+  options: { interactive?: boolean } = {},
 ): Promise<ReminderResult> {
+  return serial(() => syncDate(item.id, options.interactive ?? true));
+}
+
+async function syncDate(id: number, interactive: boolean): Promise<ReminderResult> {
   try {
+    const item = await datesRepository.get(id);
+    if (!item) return { status: 'none' };
     await cancel(item.notificationId);
     if (item.remindDaysBefore < 0) {
       await datesRepository.setNotificationId(item.id, null);
@@ -228,19 +253,21 @@ export async function syncDateReminder(
  * Reagenda os lembretes de todas as datas, sem pedir permissões. Chamar ao abrir o app:
  * é o que leva o lembrete de uma data com repetição anual para o ano seguinte.
  */
-export async function refreshDateReminders(): Promise<void> {
-  const dates = await datesRepository.list();
-  for (const d of dates) {
-    await syncDateReminder(d, { interactive: false });
-  }
+export function refreshDateReminders(): Promise<void> {
+  return serial(async () => {
+    const dates = await datesRepository.list();
+    for (const d of dates) await syncDate(d.id, false);
+  });
 }
 
 /** Reagenda as tarefas pendentes com prazo, sem pedir permissões. */
-export async function refreshTaskReminders(): Promise<void> {
-  const tasks = await tasksRepository.list();
-  for (const task of tasks) {
-    if (!task.done && task.dueAt) await syncTaskReminder(task, { interactive: false });
-  }
+export function refreshTaskReminders(): Promise<void> {
+  return serial(async () => {
+    const tasks = await tasksRepository.list();
+    for (const task of tasks) {
+      if (!task.done && task.dueAt) await syncTask(task.id, false);
+    }
+  });
 }
 
 /**
@@ -253,8 +280,8 @@ export async function refreshAllReminders(): Promise<void> {
   await refreshDateReminders();
 }
 
-export async function cancelReminder(notificationId: string | null) {
-  await cancel(notificationId);
+export function cancelReminder(notificationId: string | null): Promise<void> {
+  return serial(() => cancel(notificationId));
 }
 
 /**

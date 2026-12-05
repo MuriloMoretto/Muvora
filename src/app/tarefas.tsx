@@ -46,7 +46,8 @@ export default function Tarefas() {
   }
 
   async function handleDelete(task: Task) {
-    await cancelReminder(task.notificationId);
+    const fresh = await tasksRepository.get(task.id);
+    await cancelReminder(fresh?.notificationId ?? null);
     await tasksRepository.remove(task.id);
     setFormOpen(false);
     await load();

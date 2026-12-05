@@ -60,7 +60,8 @@ export default function Datas() {
   }
 
   async function handleDelete(d: ImportantDate) {
-    await cancelReminder(d.notificationId);
+    const fresh = await datesRepository.get(d.id);
+    await cancelReminder(fresh?.notificationId ?? null);
     await datesRepository.remove(d.id);
     setFormOpen(false);
     await load();

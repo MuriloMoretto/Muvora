@@ -16,3 +16,4 @@ Fazer a função principal do Muvora (os lembretes) funcionar de forma confiáve
 - **Bateria "Otimizada" fazia o lembrete falhar após reiniciar** → pedido de isenção dentro do app + indicador no Painel.
 - **Lembrete que vence com o celular desligado** continua perdido (limitação do Android); fica como ideia para a v0.5 (aviso de "lembretes perdidos").
 - **Teste no Expo Go não vale** para bateria e alarmClock: validar no APK.
+- **Lembrete antigo disparando depois de editar a tarefa** (tarefa marcada para 13:00, editada para o dia seguinte 6:00; a notificação das 12:45 chegou mesmo assim). Causa: o reagendamento automático ao abrir o app rodava junto com a edição e deixava o lembrete antigo para trás. Solução: todas as operações de agendamento passam por uma fila (uma por vez) e sempre releem o registro do banco antes de cancelar/agendar; a exclusão também usa o id atualizado.
