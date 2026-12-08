@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { Tabs } from 'expo-router';
+import { TabIcon } from '../components/TabIcon';
 import { colors } from '../constants/theme';
 import { getDb } from '../db/database';
 import { refreshAllReminders, setupNotifications } from '../services/notifications';
@@ -20,10 +21,10 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <Tabs screenOptions={{ tabBarActiveTintColor: colors.primary, headerTitleAlign: 'center' }}>
-      <Tabs.Screen name="index" options={{ title: 'Painel' }} />
-      <Tabs.Screen name="tarefas" options={{ title: 'Tarefas' }} />
-      <Tabs.Screen name="datas" options={{ title: 'Datas' }} />
+    <Tabs screenOptions={{ tabBarActiveTintColor: colors.primary, tabBarInactiveTintColor: colors.muted, headerTitleAlign: 'center' }}>
+      <Tabs.Screen name="index" options={{ title: 'Painel', tabBarIcon: ({ color, size }) => <TabIcon name="painel" color={color} size={size} /> }} />
+      <Tabs.Screen name="tarefas" options={{ title: 'Tarefas', tabBarIcon: ({ color, size }) => <TabIcon name="tarefas" color={color} size={size} /> }} />
+      <Tabs.Screen name="datas" options={{ title: 'Datas', tabBarIcon: ({ color, size }) => <TabIcon name="datas" color={color} size={size} /> }} />
     </Tabs>
   );
 }
