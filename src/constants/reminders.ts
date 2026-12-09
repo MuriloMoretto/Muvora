@@ -7,11 +7,16 @@ export const REMINDER_OPTIONS: { value: number; label: string }[] = [
   { value: 1440, label: '1 dia antes' },
 ];
 
-/** Opções de antecedência do lembrete de datas importantes (em dias). O aviso chega às 9h. */
+/** Opções de antecedência do lembrete de datas importantes (em dias). */
 export const DATE_REMINDER_OPTIONS: { value: number; label: string }[] = [
   { value: -1, label: 'Sem lembrete' },
   { value: 0, label: 'No dia' },
   { value: 1, label: '1 dia antes' },
   { value: 2, label: '2 dias antes' },
+  { value: 3, label: '3 dias antes' },
   { value: 7, label: '1 semana antes' },
+  { value: 14, label: '2 semanas antes' },
 ];
+
+/** Horário padrão dos lembretes de datas. */
+export const DEFAULT_DATE_TIME = '09:00';

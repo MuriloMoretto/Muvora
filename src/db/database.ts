@@ -15,7 +15,7 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
   return dbPromise;
 }
 
-const LATEST_VERSION = 3;
+const LATEST_VERSION = 4;
 
 async function migrate(db: SQLite.SQLiteDatabase) {
   await db.execAsync('PRAGMA journal_mode = WAL;');
@@ -52,6 +52,13 @@ async function migrate(db: SQLite.SQLiteDatabase) {
   }
   if (current < 3) {
     await db.execAsync('ALTER TABLE important_dates ADD COLUMN category_other TEXT;');
+  }
+  if (current < 4) {
+    await db.execAsync(`
+      ALTER TABLE tasks ADD COLUMN priority INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE tasks ADD COLUMN repeat TEXT NOT NULL DEFAULT 'none';
+      ALTER TABLE important_dates ADD COLUMN remind_time TEXT NOT NULL DEFAULT '09:00';
+    `);
   }
   await db.execAsync(`PRAGMA user_version = ${LATEST_VERSION};`);
 }

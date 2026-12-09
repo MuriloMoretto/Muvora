@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
-import {
-  Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
-  StyleSheet, Switch, Text, TextInput, View,
-} from 'react-native';
+import { Alert, Platform, Pressable, Switch, Text, TextInput, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { CATEGORIES } from '../constants/categories';
+import { DATE_CATEGORIES } from '../constants/categories';
 import { DATE_REMINDER_OPTIONS } from '../constants/reminders';
-import { colors, spacing } from '../constants/theme';
+import { colors } from '../constants/theme';
+import { getDefaultDateTime } from '../services/settings';
 import type { Category, ImportantDate, NewImportantDate } from '../types';
 import { formatFullDate, parseISODate, toISODate } from '../utils/date';
 import { Chip } from './Chip';
+import { Field, FormModal, TimeField, formStyles } from './FormModal';
+import { Button } from './ui';
 
 type Props = {
   visible: boolean;
@@ -23,11 +23,12 @@ type Props = {
 export function DateForm({ visible, item, onSave, onDelete, onClose }: Props) {
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(new Date());
-  const [category, setCategory] = useState<Category>('pessoal');
+  const [category, setCategory] = useState<Category>('aniversario');
   const [categoryOther, setCategoryOther] = useState('');
   const [notes, setNotes] = useState('');
-  const [repeatsYearly, setRepeatsYearly] = useState(false);
+  const [repeatsYearly, setRepeatsYearly] = useState(true);
   const [remind, setRemind] = useState(1);
+  const [remindTime, setRemindTime] = useState('09:00');
   const [showIosPicker, setShowIosPicker] = useState(false);
 
   // Preenche o formulário toda vez que ele é aberto.
@@ -35,13 +36,21 @@ export function DateForm({ visible, item, onSave, onDelete, onClose }: Props) {
     if (!visible) return;
     setTitle(item?.title ?? '');
     setDate(item ? parseISODate(item.date) : new Date());
-    setCategory(item?.category ?? 'pessoal');
+    setCategory(item?.category ?? 'aniversario');
     setCategoryOther(item?.categoryOther ?? '');
     setNotes(item?.notes ?? '');
-    setRepeatsYearly(item?.repeatsYearly ?? false);
+    setRepeatsYearly(item?.repeatsYearly ?? true);
     setRemind(item?.remindDaysBefore ?? 1);
     setShowIosPicker(false);
+    if (item) setRemindTime(item.remindTime);
+    else getDefaultDateTime().then(setRemindTime);
   }, [visible, item]);
+
+  function pickCategory(c: Category) {
+    setCategory(c);
+    // Aniversários repetem todo ano.
+    if (c === 'aniversario') setRepeatsYearly(true);
+  }
 
   function pickDate() {
     if (Platform.OS === 'android') {
@@ -60,7 +69,7 @@ export function DateForm({ visible, item, onSave, onDelete, onClose }: Props) {
   function handleSave() {
     const trimmed = title.trim();
     if (!trimmed) {
-      Alert.alert('Título obrigatório', 'Dê um nome para a data. Ex.: Aniversário da Maria.');
+      Alert.alert('Título obrigatório', 'Dê um nome para a data. Ex.: Maria.');
       return;
     }
     onSave({
@@ -71,6 +80,7 @@ export function DateForm({ visible, item, onSave, onDelete, onClose }: Props) {
       notes: notes.trim() || null,
       repeatsYearly,
       remindDaysBefore: remind,
+      remindTime,
     });
   }
 
@@ -82,126 +92,89 @@ export function DateForm({ visible, item, onSave, onDelete, onClose }: Props) {
     ]);
   }
 
+  const isBirthday = category === 'aniversario';
+
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={styles.header}>
-          <Pressable onPress={onClose} hitSlop={12}>
-            <Text style={styles.headerAction}>Cancelar</Text>
-          </Pressable>
-          <Text style={styles.headerTitle}>{item ? 'Editar data' : 'Nova data'}</Text>
-          <Pressable onPress={handleSave} hitSlop={12}>
-            <Text style={[styles.headerAction, styles.bold]}>Salvar</Text>
-          </Pressable>
+    <FormModal visible={visible} title={item ? 'Editar data' : 'Nova data'} onClose={onClose} onSave={handleSave}>
+      <Field label="Categoria">
+        <View style={formStyles.chips}>
+          {DATE_CATEGORIES.map((c) => (
+            <Chip key={c.value} label={c.label} active={category === c.value} onPress={() => pickCategory(c.value)} />
+          ))}
         </View>
-
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <Text style={styles.label}>Título *</Text>
+        {category === 'outros' && (
           <TextInput
-            style={styles.input}
-            value={title}
-            onChangeText={setTitle}
-            placeholder="Ex.: Aniversário da Maria"
-            placeholderTextColor={colors.muted}
+            style={[formStyles.input, { marginTop: 8 }]}
+            value={categoryOther}
+            onChangeText={setCategoryOther}
+            placeholder="Especifique a categoria (ex.: Escola, Igreja)"
+            placeholderTextColor={colors.faint}
+            maxLength={40}
           />
+        )}
+      </Field>
 
-          <Text style={styles.label}>Data</Text>
-          <Pressable style={styles.dateButton} onPress={pickDate}>
-            <Text style={styles.dateText}>{formatFullDate(date)}</Text>
-          </Pressable>
-          {Platform.OS === 'ios' && showIosPicker && (
-            <DateTimePicker value={date} mode="date" onChange={(_, picked) => picked && setDate(picked)} />
-          )}
+      <Field label={isBirthday ? 'Nome' : 'Título'}>
+        <TextInput
+          style={formStyles.input}
+          value={title}
+          onChangeText={setTitle}
+          placeholder={isBirthday ? 'Ex.: Maria' : 'Ex.: Vencimento do seguro'}
+          placeholderTextColor={colors.faint}
+        />
+      </Field>
 
-          <View style={styles.switchRow}>
-            <View style={styles.flex}>
-              <Text style={styles.switchTitle}>Repete todo ano</Text>
-              <Text style={styles.hint}>Ideal para aniversários e datas comemorativas.</Text>
-            </View>
-            <Switch
-              value={repeatsYearly}
-              onValueChange={setRepeatsYearly}
-              trackColor={{ true: colors.primary, false: colors.border }}
-            />
-          </View>
+      <Field
+        label={isBirthday ? 'Data de nascimento' : 'Data'}
+        hint={isBirthday ? 'Com o ano de nascimento certo, o aviso mostra a idade.' : undefined}
+      >
+        <Pressable style={formStyles.input} onPress={pickDate}>
+          <Text style={{ fontSize: 16, color: colors.text }}>{formatFullDate(date)}</Text>
+        </Pressable>
+        {Platform.OS === 'ios' && showIosPicker && (
+          <DateTimePicker value={date} mode="date" onChange={(_, picked) => picked && setDate(picked)} />
+        )}
+      </Field>
 
-          <Text style={styles.label}>Categoria</Text>
-          <View style={styles.chips}>
-            {CATEGORIES.map((c) => (
-              <Chip key={c.value} label={c.label} active={category === c.value} onPress={() => setCategory(c.value)} />
-            ))}
-          </View>
-          {category === 'outros' && (
-            <TextInput
-              style={[styles.input, styles.otherInput]}
-              value={categoryOther}
-              onChangeText={setCategoryOther}
-              placeholder="Especifique a categoria (ex.: Escola, Igreja)"
-              placeholderTextColor={colors.muted}
-              maxLength={40}
-            />
-          )}
+      <View style={[formStyles.switchCard, { marginTop: 16 }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={formStyles.switchTitle}>Repete todo ano</Text>
+          <Text style={formStyles.switchHint}>Ideal para aniversários e datas comemorativas.</Text>
+        </View>
+        <Switch
+          value={repeatsYearly}
+          onValueChange={setRepeatsYearly}
+          trackColor={{ true: colors.primary, false: colors.border }}
+          thumbColor="#FFFFFF"
+        />
+      </View>
 
-          <Text style={styles.label}>Observações</Text>
-          <TextInput
-            style={[styles.input, styles.multiline]}
-            value={notes}
-            onChangeText={setNotes}
-            placeholder="Detalhes (opcional)"
-            placeholderTextColor={colors.muted}
-            multiline
-          />
+      <Field label="Lembrete">
+        <View style={formStyles.chips}>
+          {DATE_REMINDER_OPTIONS.map((o) => (
+            <Chip key={o.value} label={o.label} active={remind === o.value} onPress={() => setRemind(o.value)} />
+          ))}
+        </View>
+      </Field>
 
-          <Text style={styles.label}>Lembrete</Text>
-          <View style={styles.chips}>
-            {DATE_REMINDER_OPTIONS.map((o) => (
-              <Chip key={o.value} label={o.label} active={remind === o.value} onPress={() => setRemind(o.value)} />
-            ))}
-          </View>
-          {remind >= 0 && <Text style={[styles.hint, styles.hintSpaced]}>O aviso chega às 9h.</Text>}
+      {remind >= 0 && (
+        <Field label="Horário do aviso" hint="Você pode mudar o horário padrão em Ajustes.">
+          <TimeField value={remindTime} onChange={setRemindTime} />
+        </Field>
+      )}
 
-          {item && (
-            <Pressable style={styles.deleteButton} onPress={handleDelete}>
-              <Text style={styles.deleteText}>Excluir data</Text>
-            </Pressable>
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Modal>
+      <Field label="Observações">
+        <TextInput
+          style={[formStyles.input, formStyles.multiline]}
+          value={notes}
+          onChangeText={setNotes}
+          placeholder="Detalhes (opcional)"
+          placeholderTextColor={colors.faint}
+          multiline
+        />
+      </Field>
+
+      {item && <Button kind="danger" icon="trash" label="Excluir data" onPress={handleDelete} style={{ marginTop: 32 }} />}
+    </FormModal>
   );
 }
-
-const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: spacing.md, paddingTop: Platform.OS === 'ios' ? 56 : 40, paddingBottom: spacing.md,
-    backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border,
-  },
-  headerTitle: { fontSize: 17, fontWeight: '600', color: colors.text },
-  headerAction: { fontSize: 16, color: colors.primary },
-  bold: { fontWeight: '700' },
-  body: { padding: spacing.md, paddingBottom: spacing.lg * 2 },
-  label: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: spacing.md, marginBottom: spacing.xs },
-  input: {
-    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 10,
-    paddingHorizontal: spacing.md, paddingVertical: 10, fontSize: 16, color: colors.text,
-  },
-  multiline: { minHeight: 80, textAlignVertical: 'top' },
-  otherInput: { marginTop: spacing.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  dateButton: {
-    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
-    borderRadius: 10, paddingHorizontal: spacing.md, paddingVertical: 12,
-  },
-  dateText: { fontSize: 16, color: colors.text },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md },
-  switchTitle: { fontSize: 16, color: colors.text, fontWeight: '500' },
-  hint: { fontSize: 13, color: colors.muted, marginTop: 2 },
-  hintSpaced: { marginTop: spacing.sm },
-  deleteButton: {
-    marginTop: spacing.lg, paddingVertical: 12, borderRadius: 10,
-    borderWidth: 1, borderColor: colors.danger, alignItems: 'center',
-  },
-  deleteText: { color: colors.danger, fontSize: 16, fontWeight: '600' },
-});

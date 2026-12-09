@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react';
-import {
-  Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
-  StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { Alert, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { CATEGORIES } from '../constants/categories';
-import { Chip } from './Chip';
+import { PRIORITIES, REPEATS, TASK_CATEGORIES } from '../constants/categories';
 import { REMINDER_OPTIONS } from '../constants/reminders';
-import { colors, spacing } from '../constants/theme';
-import type { Category, NewTask, Task } from '../types';
+import { colors } from '../constants/theme';
+import type { Category, NewTask, Priority, Repeat, Task } from '../types';
 import { formatDateTime } from '../utils/date';
+import { Chip } from './Chip';
+import { Field, FormModal, formStyles } from './FormModal';
+import { Button } from './ui';
 
 type Props = {
   visible: boolean;
@@ -27,6 +26,8 @@ export function TaskForm({ visible, task, onSave, onDelete, onClose }: Props) {
   const [categoryOther, setCategoryOther] = useState('');
   const [due, setDue] = useState<Date | null>(null);
   const [remind, setRemind] = useState(30);
+  const [priority, setPriority] = useState<Priority>(0);
+  const [repeat, setRepeat] = useState<Repeat>('none');
   const [showIosPicker, setShowIosPicker] = useState(false);
 
   // Preenche o formulário toda vez que ele é aberto.
@@ -38,6 +39,8 @@ export function TaskForm({ visible, task, onSave, onDelete, onClose }: Props) {
     setCategoryOther(task?.categoryOther ?? '');
     setDue(task?.dueAt ? new Date(task.dueAt) : null);
     setRemind(task?.remindMinutesBefore ?? 30);
+    setPriority(task?.priority ?? 0);
+    setRepeat(task?.repeat ?? 'none');
     setShowIosPicker(false);
   }, [visible, task]);
 
@@ -78,6 +81,9 @@ export function TaskForm({ visible, task, onSave, onDelete, onClose }: Props) {
       categoryOther: category === 'outros' ? categoryOther.trim() || null : null,
       dueAt: due ? due.toISOString() : null,
       remindMinutesBefore: remind,
+      priority,
+      // Repetir só faz sentido com prazo.
+      repeat: due ? repeat : 'none',
     });
   }
 
@@ -90,128 +96,92 @@ export function TaskForm({ visible, task, onSave, onDelete, onClose }: Props) {
   }
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <View style={styles.header}>
-          <Pressable onPress={onClose} hitSlop={12}>
-            <Text style={styles.headerAction}>Cancelar</Text>
+    <FormModal visible={visible} title={task ? 'Editar tarefa' : 'Nova tarefa'} onClose={onClose} onSave={handleSave}>
+      <Field label="Título">
+        <TextInput
+          style={formStyles.input}
+          value={title}
+          onChangeText={setTitle}
+          placeholder="Ex.: Pagar a conta de luz"
+          placeholderTextColor={colors.faint}
+        />
+      </Field>
+
+      <Field label="Descrição">
+        <TextInput
+          style={[formStyles.input, formStyles.multiline]}
+          value={description}
+          onChangeText={setDescription}
+          placeholder="Detalhes (opcional)"
+          placeholderTextColor={colors.faint}
+          multiline
+        />
+      </Field>
+
+      <Field label="Prazo">
+        <View style={formStyles.row}>
+          <Pressable style={[formStyles.input, { flex: 1 }]} onPress={pickDueDate}>
+            <Text style={{ fontSize: 16, color: due ? colors.text : colors.faint }}>
+              {due ? formatDateTime(due.toISOString()) : 'Definir data e hora'}
+            </Text>
           </Pressable>
-          <Text style={styles.headerTitle}>{task ? 'Editar tarefa' : 'Nova tarefa'}</Text>
-          <Pressable onPress={handleSave} hitSlop={12}>
-            <Text style={[styles.headerAction, styles.bold]}>Salvar</Text>
-          </Pressable>
-        </View>
-
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <Text style={styles.label}>Título *</Text>
-          <TextInput
-            style={styles.input}
-            value={title}
-            onChangeText={setTitle}
-            placeholder="Ex.: Pagar a conta de luz"
-            placeholderTextColor={colors.muted}
-          />
-
-          <Text style={styles.label}>Descrição</Text>
-          <TextInput
-            style={[styles.input, styles.multiline]}
-            value={description}
-            onChangeText={setDescription}
-            placeholder="Detalhes (opcional)"
-            placeholderTextColor={colors.muted}
-            multiline
-          />
-
-          <Text style={styles.label}>Categoria</Text>
-          <View style={styles.chips}>
-            {CATEGORIES.map((c) => (
-              <Chip key={c.value} label={c.label} active={category === c.value} onPress={() => setCategory(c.value)} />
-            ))}
-          </View>
-          {category === 'outros' && (
-            <TextInput
-              style={[styles.input, styles.otherInput]}
-              value={categoryOther}
-              onChangeText={setCategoryOther}
-              placeholder="Especifique a categoria (ex.: Mercado, Estudos)"
-              placeholderTextColor={colors.muted}
-              maxLength={40}
-            />
-          )}
-
-          <Text style={styles.label}>Prazo</Text>
-          <View style={styles.row}>
-            <Pressable style={styles.dueButton} onPress={pickDueDate}>
-              <Text style={styles.dueText}>{due ? formatDateTime(due.toISOString()) : 'Definir data e hora'}</Text>
-            </Pressable>
-            {due && (
-              <Pressable onPress={() => { setDue(null); setShowIosPicker(false); }} hitSlop={12}>
-                <Text style={styles.remove}>Remover</Text>
-              </Pressable>
-            )}
-          </View>
-          {Platform.OS === 'ios' && showIosPicker && (
-            <DateTimePicker
-              value={due ?? new Date()}
-              mode="datetime"
-              onChange={(_, date) => date && setDue(date)}
-            />
-          )}
-
           {due && (
-            <>
-              <Text style={styles.label}>Lembrete</Text>
-              <View style={styles.chips}>
-                {REMINDER_OPTIONS.map((o) => (
-                  <Chip key={o.value} label={o.label} active={remind === o.value} onPress={() => setRemind(o.value)} />
-                ))}
-              </View>
-            </>
-          )}
-
-          {task && (
-            <Pressable style={styles.deleteButton} onPress={handleDelete}>
-              <Text style={styles.deleteText}>Excluir tarefa</Text>
+            <Pressable onPress={() => { setDue(null); setShowIosPicker(false); }} hitSlop={12}>
+              <Text style={formStyles.remove}>Remover</Text>
             </Pressable>
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Modal>
+        </View>
+        {Platform.OS === 'ios' && showIosPicker && (
+          <DateTimePicker value={due ?? new Date()} mode="datetime" onChange={(_, date) => date && setDue(date)} />
+        )}
+      </Field>
+
+      {due && (
+        <>
+          <Field label="Lembrete">
+            <View style={formStyles.chips}>
+              {REMINDER_OPTIONS.map((o) => (
+                <Chip key={o.value} label={o.label} active={remind === o.value} onPress={() => setRemind(o.value)} />
+              ))}
+            </View>
+          </Field>
+          <Field label="Repetição" hint={repeat === 'none' ? undefined : 'Ao concluir, o prazo avança para a próxima vez.'}>
+            <View style={formStyles.chips}>
+              {REPEATS.map((o) => (
+                <Chip key={o.value} label={o.label} active={repeat === o.value} onPress={() => setRepeat(o.value)} />
+              ))}
+            </View>
+          </Field>
+        </>
+      )}
+
+      <Field label="Prioridade">
+        <View style={formStyles.chips}>
+          {PRIORITIES.map((o) => (
+            <Chip key={o.value} label={o.label} active={priority === o.value} onPress={() => setPriority(o.value)} />
+          ))}
+        </View>
+      </Field>
+
+      <Field label="Categoria">
+        <View style={formStyles.chips}>
+          {TASK_CATEGORIES.map((c) => (
+            <Chip key={c.value} label={c.label} active={category === c.value} onPress={() => setCategory(c.value)} />
+          ))}
+        </View>
+        {category === 'outros' && (
+          <TextInput
+            style={[formStyles.input, { marginTop: 8 }]}
+            value={categoryOther}
+            onChangeText={setCategoryOther}
+            placeholder="Especifique a categoria (ex.: Mercado, Estudos)"
+            placeholderTextColor={colors.faint}
+            maxLength={40}
+          />
+        )}
+      </Field>
+
+      {task && <Button kind="danger" icon="trash" label="Excluir tarefa" onPress={handleDelete} style={{ marginTop: 32 }} />}
+    </FormModal>
   );
 }
-
-const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: spacing.md, paddingTop: Platform.OS === 'ios' ? 56 : 40, paddingBottom: spacing.md,
-    backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border,
-  },
-  headerTitle: { fontSize: 17, fontWeight: '600', color: colors.text },
-  headerAction: { fontSize: 16, color: colors.primary },
-  bold: { fontWeight: '700' },
-  body: { padding: spacing.md, paddingBottom: spacing.lg * 2 },
-  label: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: spacing.md, marginBottom: spacing.xs },
-  input: {
-    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 10,
-    paddingHorizontal: spacing.md, paddingVertical: 10, fontSize: 16, color: colors.text,
-  },
-  multiline: { minHeight: 80, textAlignVertical: 'top' },
-  otherInput: { marginTop: spacing.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  dueButton: {
-    flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
-    borderRadius: 10, paddingHorizontal: spacing.md, paddingVertical: 12,
-  },
-  dueText: { fontSize: 16, color: colors.text },
-  remove: { color: colors.danger, fontSize: 14 },
-  deleteButton: {
-    marginTop: spacing.lg, paddingVertical: 12, borderRadius: 10,
-    borderWidth: 1, borderColor: colors.danger, alignItems: 'center',
-  },
-  deleteText: { color: colors.danger, fontSize: 16, fontWeight: '600' },
-});

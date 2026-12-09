@@ -1,6 +1,6 @@
 {
   "name": "muvora",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@react-native-community/datetimepicker": "9.2.1",

@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { colors } from '../constants/theme';
+import { colors, radius } from '../constants/theme';
 
 export function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   return (
@@ -11,10 +11,10 @@ export function Chip({ label, active, onPress }: { label: string; active: boolea
 
 const styles = StyleSheet.create({
   chip: {
-    paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999,
+    paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill,
     borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
   },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { color: colors.text, fontSize: 14 },
-  chipTextActive: { color: '#FFFFFF', fontWeight: '600' },
+  chipText: { color: colors.textSoft, fontSize: 14, fontWeight: '500' },
+  chipTextActive: { color: '#FFFFFF', fontWeight: '700' },
 });

@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { datesRepository } from '../db/datesRepository';
 import { tasksRepository } from '../db/tasksRepository';
 import type { ImportantDate, Task } from '../types';
-import { nextReminderTime } from '../utils/date';
+import { ageAt, reminderSlots, formatTime } from '../utils/date';
 import { getReminderHealth, requestBatteryExemption, requestExactAlarm } from './reminderHealth';
 import { getGuaranteedDelivery } from './settings';
 
@@ -93,8 +93,8 @@ function confirm(title: string, message: string, okText: string): Promise<boolea
 /**
  * No Android o lembrete só chega na hora certa com duas liberações do usuário:
  * "Alarmes e lembretes" e a bateria sem restrição. Cada uma é pedida uma única vez,
- * quando o primeiro lembrete é agendado. Depois disso, o Painel mostra o estado e
- * permite corrigir quando quiser.
+ * quando o primeiro lembrete é agendado. Depois disso, a tela Ajustes mostra o estado
+ * e permite corrigir quando quiser.
  */
 async function askSetupOnce(): Promise<void> {
   if (Platform.OS !== 'android') return;
@@ -156,8 +156,33 @@ async function schedule(title: string, body: string, when: Date): Promise<string
   });
 }
 
-async function cancel(notificationId: string | null) {
-  if (notificationId) await Notifications.cancelScheduledNotificationAsync(notificationId);
+/**
+ * Um lembrete pode ter vários avisos agendados (datas anuais agendam alguns anos de uma vez).
+ * No banco os ids ficam como texto JSON; ids simples de versões antigas também são aceitos.
+ */
+function decodeIds(stored: string | null): string[] {
+  if (!stored) return [];
+  if (stored.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(stored);
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+  return [stored];
+}
+
+const encodeIds = (ids: string[]): string | null => (ids.length ? JSON.stringify(ids) : null);
+
+async function cancel(stored: string | null) {
+  for (const id of decodeIds(stored)) {
+    try {
+      await Notifications.cancelScheduledNotificationAsync(id);
+    } catch {
+      // Um aviso que já não existe não deve impedir o resto.
+    }
+  }
 }
 
 /**
@@ -173,8 +198,17 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export type ReminderResult =
-  | { status: 'scheduled'; when: Date }
+  | { status: 'scheduled'; when: Date; count: number }
   | { status: 'none' | 'past' | 'no-permission' | 'error'; message?: string };
+
+/** Quantos anos à frente agendar, para não passar do limite de alarmes do Android (cerca de 500). */
+async function yearsAhead(): Promise<number> {
+  const total = (await datesRepository.list()).length;
+  if (total <= 40) return 5;
+  if (total <= 80) return 3;
+  if (total <= 150) return 2;
+  return 1;
+}
 
 /**
  * (Re)agenda o lembrete de uma tarefa. Chamar após criar/editar/concluir/excluir.
@@ -202,18 +236,27 @@ async function syncTask(id: number, interactive: boolean): Promise<ReminderResul
       await tasksRepository.setNotificationId(task.id, null);
       return { status: 'no-permission' };
     }
-    const when = new Date(new Date(task.dueAt).getTime() - task.remindMinutesBefore * 60_000);
-    const newId = await schedule('Tarefa pendente', task.title, when);
-    await tasksRepository.setNotificationId(task.id, newId);
-    return newId ? { status: 'scheduled', when } : { status: 'past' };
+    const due = new Date(task.dueAt);
+    const when = new Date(due.getTime() - task.remindMinutesBefore * 60_000);
+    const body =
+      task.remindMinutesBefore === 0
+        ? `Prazo agora, às ${formatTime(task.dueAt)}`
+        : `Prazo às ${formatTime(task.dueAt)}`;
+    const newId = await schedule(task.title, body, when);
+    await tasksRepository.setNotificationId(task.id, newId ? encodeIds([newId]) : null);
+    return newId ? { status: 'scheduled', when, count: 1 } : { status: 'past' };
   } catch (e) {
     return { status: 'error', message: e instanceof Error ? e.message : String(e) };
   }
 }
 
+const whenLabel = (daysBefore: number) =>
+  daysBefore === 0 ? 'hoje' : daysBefore === 1 ? 'amanhã' : `em ${daysBefore} dias`;
+
 /**
- * (Re)agenda o lembrete de uma data importante (às 9h, com a antecedência escolhida).
- * Em datas com repetição anual agenda a próxima ocorrência futura.
+ * (Re)agenda os lembretes de uma data importante, no horário escolhido para ela.
+ * Datas com repetição anual agendam vários anos de uma vez, e por isso continuam avisando
+ * mesmo que o app não seja aberto. Em aniversários o aviso mostra a idade.
  * `interactive: false` não abre pedidos de permissão (usado ao abrir o app).
  */
 export function syncDateReminder(
@@ -232,8 +275,10 @@ async function syncDate(id: number, interactive: boolean): Promise<ReminderResul
       await datesRepository.setNotificationId(item.id, null);
       return { status: 'none' };
     }
-    const when = nextReminderTime(item.date, item.repeatsYearly, item.remindDaysBefore);
-    if (!when) {
+    const slots = reminderSlots(
+      item.date, item.repeatsYearly, item.remindDaysBefore, item.remindTime, new Date(), await yearsAhead(),
+    );
+    if (slots.length === 0) {
       await datesRepository.setNotificationId(item.id, null);
       return { status: 'past' };
     }
@@ -241,17 +286,25 @@ async function syncDate(id: number, interactive: boolean): Promise<ReminderResul
       await datesRepository.setNotificationId(item.id, null);
       return { status: 'no-permission' };
     }
-    const newId = await schedule('Data importante', item.title, when);
-    await datesRepository.setNotificationId(item.id, newId);
-    return newId ? { status: 'scheduled', when } : { status: 'past' };
+    const isBirthday = item.category === 'aniversario';
+    const ids: string[] = [];
+    for (const slot of slots) {
+      const age = isBirthday && item.repeatsYearly ? ageAt(item.date, slot.occurrence) : 0;
+      const title = `${isBirthday ? 'Aniversário' : 'Data importante'} ${whenLabel(item.remindDaysBefore)}`;
+      const body = age > 0 ? `${item.title}, ${age} ${age === 1 ? 'ano' : 'anos'}` : item.title;
+      const newId = await schedule(title, body, slot.when);
+      if (newId) ids.push(newId);
+    }
+    await datesRepository.setNotificationId(item.id, encodeIds(ids));
+    return ids.length ? { status: 'scheduled', when: slots[0].when, count: ids.length } : { status: 'past' };
   } catch (e) {
     return { status: 'error', message: e instanceof Error ? e.message : String(e) };
   }
 }
 
 /**
- * Reagenda os lembretes de todas as datas, sem pedir permissões. Chamar ao abrir o app:
- * é o que leva o lembrete de uma data com repetição anual para o ano seguinte.
+ * Reagenda os lembretes de todas as datas, sem pedir permissões. Renova a janela de anos à frente
+ * a cada abertura do app.
  */
 export function refreshDateReminders(): Promise<void> {
   return serial(async () => {
@@ -273,7 +326,7 @@ export function refreshTaskReminders(): Promise<void> {
 /**
  * Reagenda todos os lembretes (tarefas e datas). Chamar ao abrir o app e quando ele volta
  * ao primeiro plano: recupera alarmes perdidos (por exemplo, depois de "Forçar parada")
- * e leva os lembretes de datas anuais para o ano seguinte.
+ * e renova a janela de anos das datas anuais.
  */
 export async function refreshAllReminders(): Promise<void> {
   await refreshTaskReminders();
@@ -284,28 +337,41 @@ export function cancelReminder(notificationId: string | null): Promise<void> {
   return serial(() => cancel(notificationId));
 }
 
+export type TestReport = { label: string; value: string; ok: boolean | null }[];
+
 /**
  * Agenda uma notificação de teste para daqui a 10 segundos, do mesmo jeito que os
  * lembretes reais, e devolve um resumo do estado do sistema (para diagnóstico).
  */
-export async function runNotificationTest(): Promise<string> {
-  const lines: string[] = [];
+export async function runNotificationTest(): Promise<TestReport> {
+  const report: TestReport = [];
   try {
     const granted = await ensurePermission();
     const health = await getReminderHealth();
     const guaranteed = Platform.OS === 'android' && (await getGuaranteedDelivery());
-    lines.push(
-      `Canal: ${
-        channelStatus === 'ok' ? 'criado' : channelStatus === 'ok-minimo' ? 'criado (modo simples)' : `FALHOU (${channelError ?? '?'}); canal padrão`
-      }`,
-    );
-    lines.push(`Notificações: ${granted ? 'permitidas' : 'NEGADAS'}`);
+    report.push({
+      label: 'Canal de notificação',
+      value:
+        channelStatus === 'ok' ? 'criado'
+        : channelStatus === 'ok-minimo' ? 'criado (modo simples)'
+        : `falhou (${channelError ?? '?'}), usando o canal padrão`,
+      ok: channelStatus === 'ok' || channelStatus === 'ok-minimo',
+    });
+    report.push({ label: 'Notificações', value: granted ? 'permitidas' : 'negadas', ok: granted });
     if (Platform.OS === 'android') {
-      lines.push(`Alarmes e lembretes: ${health.exactAlarm === null ? 'não verificado' : health.exactAlarm ? 'permitido' : 'NÃO permitido'}`);
-      lines.push(`Bateria: ${health.batteryOptimized === null ? 'não verificada' : health.batteryOptimized ? 'OTIMIZADA (pode atrasar)' : 'sem restrição'}`);
-      lines.push(`Entrega garantida: ${guaranteed ? 'ligada' : 'desligada'}`);
+      report.push({
+        label: 'Alarmes e lembretes',
+        value: health.exactAlarm === null ? 'não verificado' : health.exactAlarm ? 'permitido' : 'não permitido',
+        ok: health.exactAlarm,
+      });
+      report.push({
+        label: 'Bateria',
+        value: health.batteryOptimized === null ? 'não verificada' : health.batteryOptimized ? 'otimizada (pode atrasar)' : 'sem restrição',
+        ok: health.batteryOptimized === null ? null : !health.batteryOptimized,
+      });
+      report.push({ label: 'Entrega garantida', value: guaranteed ? 'ligada' : 'desligada', ok: null });
     }
-    if (!granted) return lines.join('\n');
+    if (!granted) return report;
 
     await Notifications.scheduleNotificationAsync({
       content: { title: 'Teste do Muvora', body: 'Se você está lendo isto, as notificações funcionam.' },
@@ -317,10 +383,10 @@ export async function runNotificationTest(): Promise<string> {
       },
     });
     const pending = await Notifications.getAllScheduledNotificationsAsync();
-    lines.push(`Lembretes agendados agora: ${pending.length}`);
-    lines.push('\nTeste agendado para 10 segundos. Minimize o app e aguarde.');
+    report.push({ label: 'Lembretes agendados', value: String(pending.length), ok: null });
+    report.push({ label: 'Teste', value: 'agendado para 10 segundos. Minimize o app e aguarde.', ok: true });
   } catch (e) {
-    lines.push(`Erro: ${e instanceof Error ? e.message : String(e)}`);
+    report.push({ label: 'Erro', value: e instanceof Error ? e.message : String(e), ok: false });
   }
-  return lines.join('\n');
+  return report;
 }

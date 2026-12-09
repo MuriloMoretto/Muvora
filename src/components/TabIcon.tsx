@@ -1,7 +1,7 @@
 import type { ColorValue } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
-export type TabIconName = 'painel' | 'tarefas' | 'datas';
+export type TabIconName = 'painel' | 'tarefas' | 'datas' | 'ajustes';
 
 /** Ícones da barra de abas (estilo preenchido, identidade v0.5). `color` vem do tema da aba. */
 export function TabIcon({ name, color, size = 24 }: { name: TabIconName; color: ColorValue; size?: number }) {
@@ -27,6 +27,16 @@ export function TabIcon({ name, color, size = 24 }: { name: TabIconName; color: 
           <Rect x="3" y="10" width="18" height="10.5" rx="3.5" fill={color} opacity={0.55} />
           <Rect x="7" y="2.5" width="2" height="5" rx="1" fill={color} />
           <Rect x="15" y="2.5" width="2" height="5" rx="1" fill={color} />
+        </G>
+      )}
+      {name === 'ajustes' && (
+        <G>
+          <Rect x="2.5" y="4.5" width="19" height="3" rx="1.5" fill={color} opacity={0.55} />
+          <Rect x="2.5" y="10.5" width="19" height="3" rx="1.5" fill={color} opacity={0.55} />
+          <Rect x="2.5" y="16.5" width="19" height="3" rx="1.5" fill={color} opacity={0.55} />
+          <Circle cx="15.5" cy="6" r="3.2" fill={color} />
+          <Circle cx="8.5" cy="12" r="3.2" fill={color} />
+          <Circle cx="14" cy="18" r="3.2" fill={color} />
         </G>
       )}
     </Svg>
