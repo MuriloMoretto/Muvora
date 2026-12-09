@@ -88,7 +88,7 @@ export function Icon({
 /** Marca do Muvora (M com selo de check), para cabeçalhos e telas vazias. */
 export function LogoMark({ size = 36, color = '#FFFFFF' }: { size?: number; color?: ColorValue }) {
   return (
-    <Svg width={size} height={size} viewBox="150 150 800 800">
+    <Svg width={size} height={size} viewBox="112 85 800 800">
       <Path
         d="M230 760V290L400 540 512 380 624 540 794 290V760"
         fill="none" stroke={color} strokeWidth={96} strokeLinecap="round" strokeLinejoin="round"

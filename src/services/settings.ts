@@ -35,3 +35,33 @@ export async function getDefaultDateTime(): Promise<string> {
 export async function setDefaultDateTime(value: string): Promise<void> {
   await Storage.setItem(DATE_TIME_KEY, value);
 }
+
+const USER_NAME_KEY = 'userName';
+const NAME_ASKED_KEY = 'nameAsked';
+
+/** Nome do usuário (vazio se não informado). */
+export async function getUserName(): Promise<string> {
+  try {
+    return (await Storage.getItem(USER_NAME_KEY)) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export async function setUserName(name: string): Promise<void> {
+  await Storage.setItem(USER_NAME_KEY, name.trim());
+  await Storage.setItem(NAME_ASKED_KEY, '1');
+}
+
+/** Se o app já perguntou o nome (para perguntar uma única vez). */
+export async function wasNameAsked(): Promise<boolean> {
+  try {
+    return (await Storage.getItem(NAME_ASKED_KEY)) === '1';
+  } catch {
+    return true;
+  }
+}
+
+export async function markNameAsked(): Promise<void> {
+  await Storage.setItem(NAME_ASKED_KEY, '1');
+}

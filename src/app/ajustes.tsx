@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Constants from 'expo-constants';
 import { TimeField } from '../components/FormModal';
@@ -12,13 +12,14 @@ import {
   openAppSettings, requestBatteryExemption, requestExactAlarm,
 } from '../services/reminderHealth';
 import {
-  getDefaultDateTime, getGuaranteedDelivery, setDefaultDateTime, setGuaranteedDelivery,
+  getDefaultDateTime, getGuaranteedDelivery, getUserName, setDefaultDateTime, setGuaranteedDelivery, setUserName,
 } from '../services/settings';
 
 export default function Ajustes() {
   const { health, reload } = useReminderHealth();
   const [guaranteed, setGuaranteed] = useState(true);
   const [defaultTime, setDefaultTime] = useState('09:00');
+  const [name, setName] = useState('');
   const [report, setReport] = useState<TestReport | null>(null);
   const [testing, setTesting] = useState(false);
 
@@ -26,6 +27,7 @@ export default function Ajustes() {
     useCallback(() => {
       getGuaranteedDelivery().then(setGuaranteed);
       getDefaultDateTime().then(setDefaultTime);
+      getUserName().then(setName);
     }, []),
   );
 
@@ -99,6 +101,21 @@ export default function Ajustes() {
 
           <SectionTitle title="Preferências" />
           <Card style={styles.group}>
+            <View style={styles.prefBlock}>
+              <Text style={styles.prefTitle}>Seu nome</Text>
+              <Text style={[styles.prefText, { marginBottom: spacing.sm }]}>Aparece na saudação do Painel.</Text>
+              <TextInput
+                style={styles.input}
+                value={name}
+                onChangeText={setName}
+                onEndEditing={() => setUserName(name)}
+                placeholder="Como podemos te chamar?"
+                placeholderTextColor={colors.faint}
+                autoCapitalize="words"
+                maxLength={30}
+              />
+            </View>
+            <View style={styles.divider} />
             <View style={styles.prefRow}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.prefTitle}>Entrega garantida</Text>
@@ -191,6 +208,11 @@ const styles = StyleSheet.create({
   prefRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
   prefTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   prefText: { fontSize: 13, color: colors.muted, lineHeight: 18, marginTop: 2 },
+  prefBlock: { paddingVertical: spacing.sm },
+  input: {
+    borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: spacing.md,
+    paddingVertical: 10, fontSize: 16, color: colors.text, backgroundColor: colors.background,
+  },
   divider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.sm },
   report: { marginTop: spacing.md, padding: spacing.md, backgroundColor: colors.background, borderRadius: radius.sm, gap: 6 },
   reportRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },

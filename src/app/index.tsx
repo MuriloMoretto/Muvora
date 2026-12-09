@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { DateRow } from '../components/DateRow';
+import { NamePrompt } from '../components/NamePrompt';
 import { HealthStatus } from '../components/HealthStatus';
 import { Icon, LogoMark } from '../components/Icon';
 import { Notice, noticeFromResult, type NoticeData } from '../components/Notice';
@@ -12,6 +13,7 @@ import { datesRepository } from '../db/datesRepository';
 import { tasksRepository } from '../db/tasksRepository';
 import { useReminderHealth } from '../hooks/useReminderHealth';
 import { quickAction } from '../services/quickAction';
+import { getUserName } from '../services/settings';
 import { postponeTask, toggleTask } from '../services/taskActions';
 import type { ImportantDate, Task } from '../types';
 import { daysUntil, formatLongDate, greeting, nextOccurrence } from '../utils/date';
@@ -26,10 +28,12 @@ export default function Painel() {
   const [dates, setDates] = useState<ImportantDate[]>([]);
   const [postponing, setPostponing] = useState<Task | null>(null);
   const [notice, setNotice] = useState<NoticeData | null>(null);
+  const [name, setName] = useState('');
 
   const load = useCallback(async () => {
     setTasks(await tasksRepository.list());
     setDates(await datesRepository.list());
+    setName(await getUserName());
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -84,7 +88,7 @@ export default function Painel() {
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <ScreenHeader
-          title={greeting()}
+          title={name ? `${greeting()}, ${name}!` : greeting()}
           subtitle={formatLongDate(now).replace(/^./, (c) => c.toUpperCase())}
           bottomSpace={56}
           right={<View style={styles.logo}><LogoMark size={34} /></View>}
@@ -179,6 +183,8 @@ export default function Painel() {
       </ScrollView>
 
       {notice ? <View style={styles.noticeWrap}><Notice notice={notice} /></View> : null}
+
+      <NamePrompt onSaved={setName} />
 
       <ActionSheet
         visible={postponing !== null}

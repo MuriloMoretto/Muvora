@@ -1,25 +1,43 @@
 import { useState, type ReactNode } from 'react';
 import {
-  Modal, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle, type ViewStyle,
+  Modal, Platform, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { colors, radius, shadow, spacing } from '../constants/theme';
 import { Icon, type IconName } from './Icon';
 
-/** Fundo em degradê (indigo para violeta) desenhado com SVG. */
+/**
+ * Fundo em degradê (indigo para violeta) desenhado com SVG.
+ * O SVG recebe o tamanho medido do contêiner (em pixels): com tamanho em porcentagem ele não
+ * preenchia o cabeçalho no Android. A cor sólida de fundo garante leitura mesmo antes da medição.
+ */
 export function Gradient({ style, children }: { style?: StyleProp<ViewStyle>; children?: ReactNode }) {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   return (
-    <View style={[{ overflow: 'hidden' }, style]}>
-      <Svg style={[StyleSheet.absoluteFill, { zIndex: -1 }]} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
-        <Defs>
-          <LinearGradient id="muvoraGrad" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={colors.primary} />
-            <Stop offset="1" stopColor={colors.violet} />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" fill="url(#muvoraGrad)" />
-      </Svg>
+    <View
+      style={[{ overflow: 'hidden', backgroundColor: colors.primary }, style]}
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setSize((prev) => (prev && prev.w === width && prev.h === height ? prev : { w: width, h: height }));
+      }}
+    >
+      {size ? (
+        <Svg
+          width={size.w}
+          height={size.h}
+          style={[styles.gradientSvg, Platform.OS === 'web' ? { zIndex: -1 } : null]}
+          pointerEvents="none"
+        >
+          <Defs>
+            <LinearGradient id="muvoraGrad" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor={colors.primary} />
+              <Stop offset="1" stopColor={colors.violet} />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width={size.w} height={size.h} fill="url(#muvoraGrad)" />
+        </Svg>
+      ) : null}
       {children}
     </View>
   );
@@ -34,7 +52,7 @@ export function ScreenHeader({
     <Gradient style={[styles.header, { paddingTop: insets.top + spacing.md, paddingBottom: bottomSpace }]}>
       <View style={styles.headerRow}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>{title}</Text>
+          <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{title}</Text>
           {subtitle ? <Text style={styles.headerSubtitle}>{subtitle}</Text> : null}
         </View>
         {right}
@@ -227,6 +245,7 @@ export function useToggle(initial = false): [boolean, () => void, () => void] {
 }
 
 const styles = StyleSheet.create({
+  gradientSvg: { position: 'absolute', top: 0, left: 0 },
   header: { paddingHorizontal: spacing.md, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   headerTitle: { color: '#FFFFFF', fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
