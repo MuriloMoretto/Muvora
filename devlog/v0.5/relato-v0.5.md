@@ -1,7 +1,7 @@
 # Relato v0.5 — Identidade visual (ícones e tela de inicialização)
 
 ## Objetivo
-Dar uma cara ao Muvora: ícone do app, tela de inicialização e ícones das abas Painel, Tarefas e Datas, seguindo a opção B (letra M com selo de check).
+Dar uma cara ao Muvora: ícone do app, tela de inicialização e ícones das abas Painel, Tarefas e Datas, seguindo a opção da letra M com selo de check.
 
 ## O que foi feito
 - **Ícone do app** (`icon.png`, ícone adaptativo do Android com fundo, primeiro plano e versão monocromática, `favicon.png`) gerados a partir do mesmo desenho: M branco com selo de check amarelo sobre degradê índigo→violeta.
