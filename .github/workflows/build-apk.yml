@@ -1,9 +1,17 @@
 name: Build APK
 
-# Gera um APK de teste do Muvora nos servidores do GitHub (sem fila do EAS).
-# Execução manual: aba Actions > "Build APK" > Run workflow.
+# Gera o APK do Muvora nos servidores do GitHub (sem fila do EAS).
+#
+# Manual: aba Actions > "Build APK" > Run workflow. O APK fica como artefato (14 dias).
+# Release: ao enviar uma tag "v*" (ex.: git tag v1.0.0 && git push origin v1.0.0), o APK é
+# compilado e publicado automaticamente na aba Releases, pronto para download.
 on:
   workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -14,22 +22,22 @@ jobs:
       MUVORA_SLIM: "1"
     steps:
       - name: Baixar o código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Instalar Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
 
       - name: Instalar Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
 
       - name: Cache do Gradle
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/.gradle/caches
@@ -53,16 +61,26 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
 
-      - name: Mostrar o tamanho do APK
+      - name: Nomear o APK pela versão do app
         run: |
-          APK=android/app/build/outputs/apk/release/app-release.apk
-          SIZE=$(du -h "$APK" | cut -f1)
-          echo "APK gerado: $SIZE"
-          echo "### APK gerado: $SIZE" >> "$GITHUB_STEP_SUMMARY"
+          VERSION=$(node -p "require('./package.json').version")
+          cp android/app/build/outputs/apk/release/app-release.apk "Muvora-v${VERSION}.apk"
+          echo "APK_FILE=Muvora-v${VERSION}.apk" >> "$GITHUB_ENV"
+          SIZE=$(du -h "Muvora-v${VERSION}.apk" | cut -f1)
+          echo "### Muvora v${VERSION}: APK gerado (${SIZE})" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Guardar o APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: muvora-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: ${{ env.APK_FILE }}
           retention-days: 14
+
+      - name: Publicar na aba Releases (somente em tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$APK_FILE" \
+            --title "Muvora ${GITHUB_REF_NAME}" \
+            --notes-file .github/release-notes.md
